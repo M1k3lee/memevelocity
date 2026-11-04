@@ -906,7 +906,7 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
 
         subscriptionMints.forEach(mint => {
             try {
-                const unwatch = watchBondingCurve(connection, mint, (update) => {
+                const unwatch = watchBondingCurve(mint, connection, (update) => {
                     const price = update.price;
                     if (price > 0) {
                         setActiveTrades(prev => prev.map(t => {
@@ -914,14 +914,12 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
                             const buyPrice = (t.buyPrice && t.buyPrice > 0.000000001) ? t.buyPrice : price;
                             const pnl = buyPrice > 0 ? ((price - buyPrice) / buyPrice) * 100 : 0;
                             const highestPrice = t.highestPrice ? Math.max(t.highestPrice, price) : price;
-                            const lowestPrice = t.lowestPrice ? Math.min(t.lowestPrice, price) : price;
                             return {
                                 ...t,
                                 buyPrice,
                                 currentPrice: price,
                                 pnlPercent: pnl,
                                 highestPrice,
-                                lowestPrice,
                                 lastPriceUpdate: Date.now(),
                                 lastPriceChangeTime: price !== t.currentPrice ? Date.now() : t.lastPriceChangeTime,
                                 lastLiquidity: update.vSolInBondingCurve
@@ -951,7 +949,7 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
 
     const subscribeToToken = (mint: string) => {
         try {
-            watchBondingCurve(connection, mint, () => {});
+            watchBondingCurve(mint, connection, () => {});
         } catch {}
     };
 

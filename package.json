@@ -8,7 +8,7 @@
     "prebuild": "node scripts/stampVersion.js",
     "preexport": "node scripts/stampVersion.js",
     "dev": "next dev",
-    "build": "next build --webpack",
+    "build": "next build",
     "start": "next start",
     "export": "next build",
     "bot:build": "tsc -p tsconfig.bot.json",
