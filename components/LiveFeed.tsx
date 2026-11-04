@@ -136,11 +136,18 @@ export default function LiveFeed({ onTokenDetected, isDemo = false, isSimulating
     const [status, setStatus] = useState<"connecting" | "connected" | "disconnected" | "simulating">("connecting");
     const [paused, setPaused] = useState(false);
     const [lastError, setLastError] = useState<string>("");
-    const connectionRef = useRef<Connection>(createConnection(heliusKey));
+    const connectionRef = useRef<Connection | null>(null);
+    if (!connectionRef.current) {
+        connectionRef.current = createConnection(heliusKey);
+    }
+    const prevHeliusKeyRef = useRef(heliusKey);
     const curveUnsubscribersRef = useRef<Map<string, () => void>>(new Map());
 
     useEffect(() => {
-        connectionRef.current = createConnection(heliusKey);
+        if (prevHeliusKeyRef.current !== heliusKey) {
+            prevHeliusKeyRef.current = heliusKey;
+            connectionRef.current = createConnection(heliusKey);
+        }
     }, [heliusKey]);
 
     const wsRef = useRef<WebSocket | null>(null);
@@ -368,18 +375,52 @@ export default function LiveFeed({ onTokenDetected, isDemo = false, isSimulating
             trackedMintsRef.current.push(mint);
         }
 
-        if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN || subscribedMintsRef.current.has(mint)) {
+        if (curveUnsubscribersRef.current.has(mint)) {
             return;
         }
 
-        subscribedMintsRef.current.add(mint);
-        wsRef.current.send(JSON.stringify({ method: "subscribeTokenTrade", keys: [mint] }));
+        const conn = connectionRef.current;
+        if (!conn) return;
+
+        try {
+            const cachedToken = tokenCacheRef.current.get(mint);
+            const unwatch = watchBondingCurve(
+                mint,
+                conn,
+                (update: BondingCurveUpdate) => {
+                    const existing = tokenCacheRef.current.get(mint);
+                    const synthesized: TokenData = {
+                        mint,
+                        name: existing?.name || '',
+                        symbol: existing?.symbol || '',
+                        uri: existing?.uri || '',
+                        bondingCurveKey: existing?.bondingCurveKey || '',
+                        txType: update.isBuy ? 'buy' : 'sell',
+                        vSolInBondingCurve: update.vSolInBondingCurve,
+                        vTokensInBondingCurve: update.vTokensInBondingCurve,
+                        marketCapSol: update.vSolInBondingCurve,
+                        initialBuy: existing?.initialBuy || 0,
+                        traderPublicKey: existing?.traderPublicKey || '',
+                        creatorPublicKey: existing?.creatorPublicKey || '',
+                        timestamp: update.lastUpdatedAt || Date.now()
+                    };
+                    processMarketEvent(synthesized);
+                },
+                cachedToken
+            );
+            curveUnsubscribersRef.current.set(mint, unwatch);
+        } catch (err) {
+            console.warn(`[LiveFeed] watchBondingCurve failed for ${mint}:`, err);
+        }
 
         if (trackedMintsRef.current.length > MAX_TRACKED_MINTS) {
             const staleMint = trackedMintsRef.current.shift();
-            if (staleMint && wsRef.current.readyState === WebSocket.OPEN) {
-                subscribedMintsRef.current.delete(staleMint);
-                wsRef.current.send(JSON.stringify({ method: "unsubscribeTokenTrade", keys: [staleMint] }));
+            if (staleMint) {
+                const unwatch = curveUnsubscribersRef.current.get(staleMint);
+                if (unwatch) {
+                    unwatch();
+                    curveUnsubscribersRef.current.delete(staleMint);
+                }
             }
         }
     };
@@ -545,6 +586,10 @@ export default function LiveFeed({ onTokenDetected, isDemo = false, isSimulating
             featuredGemsRef.current.clear();
             trackedMintsRef.current = [];
             subscribedMintsRef.current.clear();
+            for (const unwatch of curveUnsubscribersRef.current.values()) {
+                try { unwatch(); } catch {}
+            }
+            curveUnsubscribersRef.current.clear();
         };
     }, [isSimulating, paused]);
 

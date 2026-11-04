@@ -247,6 +247,8 @@ export function clearAllMarketSnapshots(): void {
 const snapshotSeedInFlight = new Set<string>();
 
 export async function seedMarketSnapshotFromApi(mint: string, creatorWallet?: string): Promise<boolean> {
+    // In browser, frontend-api-v3.pump.fun is blocked by CORS. Skip cross-origin fetch.
+    if (typeof window !== 'undefined') return false;
     // Don't double-fetch
     if (snapshotSeedInFlight.has(mint)) return false;
 

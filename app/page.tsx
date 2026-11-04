@@ -2614,7 +2614,7 @@ export default function Home() {
       // minVelocity floor in applyConfigFilters, (b) the velocity-mode
       // early-sell-pressure check we added in onTokenDetected, and
       // (c) the standard analyzer's rug detection.
-      const guardEligibleModes = new Set(['runner', 'safe', 'medium', 'god', 'micro', 'custom', 'sniper', 'first', 'degen', 'high', 'scalp', 'velocity']);
+      const guardEligibleModes = new Set(['runner', 'safe', 'medium', 'god', 'micro', 'custom', 'sniper', 'first', 'degen', 'high', 'scalp']);
       if (guardEligibleModes.has(config.mode)) {
         const guardMode = (config.mode === 'high' || config.mode === 'scalp' || config.mode === 'velocity')
           ? 'degen'
