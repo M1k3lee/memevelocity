@@ -8,6 +8,9 @@ import { recordLatestToken } from '../utils/liveTokenStore';
 import type { TokenData } from '../types/token';
 import { mergeTokenData, normalizeTokenEvent } from '../utils/tokenFeed';
 import { getTokenDisplayName, getTokenDisplaySymbol, hasUsableTokenIdentity } from '../utils/tokenIdentity';
+import { Connection } from '@solana/web3.js';
+import { createConnection } from '../utils/solanaManager';
+import { watchBondingCurve, type BondingCurveUpdate } from '../utils/bondingCurveWatcher';
 import { getTokenLastSeenTimestamp } from '../utils/tokenTiming';
 
 function hasUsableIdentity(token: TokenData): boolean {
@@ -133,6 +136,12 @@ export default function LiveFeed({ onTokenDetected, isDemo = false, isSimulating
     const [status, setStatus] = useState<"connecting" | "connected" | "disconnected" | "simulating">("connecting");
     const [paused, setPaused] = useState(false);
     const [lastError, setLastError] = useState<string>("");
+    const connectionRef = useRef<Connection>(createConnection(heliusKey));
+    const curveUnsubscribersRef = useRef<Map<string, () => void>>(new Map());
+
+    useEffect(() => {
+        connectionRef.current = createConnection(heliusKey);
+    }, [heliusKey]);
 
     const wsRef = useRef<WebSocket | null>(null);
     const heliusWsRef = useRef<WebSocket | null>(null);

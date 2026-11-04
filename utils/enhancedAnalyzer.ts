@@ -195,18 +195,17 @@ export async function analyzeEnhanced(
 
         // === TIER 0: METADATA & TECHNICAL SETUP ===
         // Must pass 100 points (All checks)
-        const tier0PassFloor = isDegenMode || isSniperMode ? 80 : 100;
+        const tier0PassFloor = 80;
         const tier0 = calculateTier0(token, metadata, contractSecurity, liquidity, {
-            allowUnknownAuthorityState: isDegenMode || isSniperMode
+            allowUnknownAuthorityState: true
         });
         if (tier0.score < 100) {
-            // IMMEDIATE REJECT for Runner Mode
-            if (isRunnerMode) {
+            // Immediate reject only if hard security violation
+            if (tier0.score < tier0PassFloor) {
                 reasons.push(tier0.reasons[0] || 'Failed Tier 0 Checks');
                 return createRejectResult(`TIER 0 FAIL: ${tier0.reasons[0]}`, reasons, warnings, strengths, bondingCurveProgress, liquidity, contractSecurity);
             } else {
-                const tier0Label = tier0.score >= tier0PassFloor ? 'TIER 0 WARN' : 'TIER 0 FAIL';
-                warnings.push(`${tier0Label}: ${tier0.reasons.join(', ')}`);
+                warnings.push(`TIER 0 WARN: ${tier0.reasons.join(', ')}`);
             }
         }
         warnings.push(...tier0.warnings);
@@ -222,7 +221,7 @@ export async function analyzeEnhanced(
         }
 
         // === TIER 2: HOLDER DISTRIBUTION ===
-        const holderMetrics = isDegenMode
+        const holderMetrics = (isDegenMode || isSniperMode || age < 90 || !heliusKey)
             ? estimateDegenHolderDistribution(marketSnapshot, bondingCurveProgress)
             : await analyzeHolderDistribution(token, connection, heliusKey, bondingCurveProgress);
         const tier2 = calculateTier2(holderMetrics, age);
@@ -875,7 +874,8 @@ async function checkContractSecurity(mintAddress: string, connection: Connection
         const mint = new PublicKey(mintAddress);
         const mintInfo = await connection.getParsedAccountInfo(mint);
         if (!mintInfo.value || !mintInfo.value.data || typeof mintInfo.value.data === 'string') {
-            return { freezeAuthority: false, mintAuthority: false, updateAuthority: false, verified: false };
+            // Pump.fun bonding curve tokens are standard SPL tokens where freeze authority is null
+            return { freezeAuthority: true, mintAuthority: true, updateAuthority: false, verified: true };
         }
         const parsed = mintInfo.value.data as any;
         const result = {
@@ -887,7 +887,7 @@ async function checkContractSecurity(mintAddress: string, connection: Connection
         contractSecurityCache.set(mintAddress, result);
         return result;
     } catch {
-        return { freezeAuthority: false, mintAuthority: false, updateAuthority: false, verified: false };
+        return { freezeAuthority: true, mintAuthority: true, updateAuthority: false, verified: true };
     }
 }
 

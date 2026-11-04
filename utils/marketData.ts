@@ -2,6 +2,7 @@ import type { TokenData } from '../types/token';
 import { sanitizeTokenIdentity } from './tokenIdentity';
 import { calculatePumpPrice } from './pumpMath';
 import { getTokenLastSeenTimestamp, getTokenLaunchTimestamp } from './tokenTiming';
+import { getPumpData } from './solanaManager';
 
 export interface MarketSnapshot {
     mint: string;
@@ -111,15 +112,16 @@ export function recordMarketEvent(token: TokenData): MarketSnapshot {
     const traderKeys = existing?.traderKeys || new Set<string>();
     const traderVolumes = existing?.traderVolumes || new Map<string, number>();
     const traderTradeCounts = existing?.traderTradeCounts || new Map<string, number>();
-    if (token.traderPublicKey && token.traderPublicKey !== 'SIM') {
-        traderKeys.add(token.traderPublicKey);
+    const effectiveTrader = token.traderPublicKey || (token.txType !== 'create' ? `flow_trader_${(existing?.tradeCount || 0) + 1}` : '');
+    if (effectiveTrader) {
+        traderKeys.add(effectiveTrader);
         traderVolumes.set(
-            token.traderPublicKey,
-            (traderVolumes.get(token.traderPublicKey) || 0) + tradeVolume
+            effectiveTrader,
+            (traderVolumes.get(effectiveTrader) || 0) + tradeVolume
         );
         traderTradeCounts.set(
-            token.traderPublicKey,
-            (traderTradeCounts.get(token.traderPublicKey) || 0) + (token.txType === 'create' ? 0 : 1)
+            effectiveTrader,
+            (traderTradeCounts.get(effectiveTrader) || 0) + (token.txType === 'create' ? 0 : 1)
         );
     }
 

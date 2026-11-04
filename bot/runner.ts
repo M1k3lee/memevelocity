@@ -6,6 +6,7 @@ import { analyzeEnhanced, type EnhancedAnalysis } from '../utils/enhancedAnalyze
 import { clearMarketSnapshot, getMarketSnapshot, recordMarketEvent } from '../utils/marketData';
 import { evaluateLiveEntryGuard } from '../utils/liveEntryGuard';
 import { mergeTokenData, normalizeTokenEvent } from '../utils/tokenFeed';
+import { watchBondingCurve, type BondingCurveUpdate } from '../utils/bondingCurveWatcher';
 import { getConfiguredWallet, loadRunnerConfig } from './config';
 import { loadState, saveState } from './stateStore';
 import type { TokenData } from '../types/token';
@@ -71,6 +72,7 @@ class PumpFunRunner {
     private readonly tokenCache = new Map<string, TokenData>();
     private readonly trackedMints: string[] = [];
     private readonly subscribedMints = new Set<string>();
+    private readonly curveUnsubscribers = new Map<string, () => void>();
     private readonly analyzingMints = new Set<string>();
     private readonly processingMints = new Set<string>();
     private readonly analysisCooldowns = new Map<string, number>();
@@ -128,6 +130,10 @@ class PumpFunRunner {
         if (this.healthLoop) clearInterval(this.healthLoop);
         if (this.rescanLoop) clearInterval(this.rescanLoop);
         if (this.telemetryLoop) clearInterval(this.telemetryLoop);
+        for (const unwatch of this.curveUnsubscribers.values()) {
+            unwatch();
+        }
+        this.curveUnsubscribers.clear();
         if (this.ws) this.ws.close();
         await this.persistState();
         // Build + emit the end-of-session report. Catch all errors so a
@@ -266,13 +272,43 @@ class PumpFunRunner {
             this.trackedMints.push(mint);
         }
 
-        if (!this.ws || this.ws.readyState !== WebSocket.OPEN || this.subscribedMints.has(mint)) {
+        if (this.subscribedMints.has(mint)) {
             return;
         }
 
-        this.ws.send(JSON.stringify({ method: 'subscribeTokenTrade', keys: [mint] }));
         this.subscribedMints.add(mint);
+
+        const unwatch = watchBondingCurve(
+            mint,
+            this.connection,
+            (update) => this.handleCurveUpdate(update),
+            this.tokenCache.get(mint)
+        );
+        this.curveUnsubscribers.set(mint, unwatch);
+
         this.pruneTrackedMints();
+    }
+
+    private handleCurveUpdate(update: BondingCurveUpdate): void {
+        const existing = this.tokenCache.get(update.mint);
+        const tokenEvent: TokenData = {
+            mint: update.mint,
+            symbol: existing?.symbol || '',
+            name: existing?.name || '',
+            traderPublicKey: existing?.traderPublicKey || '',
+            creatorPublicKey: existing?.creatorPublicKey || '',
+            bondingCurveKey: existing?.bondingCurveKey || '',
+            uri: existing?.uri || '',
+            createdAt: existing?.createdAt || Date.now(),
+            txType: update.isBuy ? 'buy' : 'sell',
+            vSolInBondingCurve: update.vSolInBondingCurve,
+            vTokensInBondingCurve: update.vTokensInBondingCurve,
+            initialBuy: existing?.initialBuy || 0,
+            marketCapSol: update.vSolInBondingCurve,
+            timestamp: Date.now(),
+            lastSeenAt: Date.now()
+        };
+        void this.processMarketEvent(tokenEvent);
     }
 
     private pruneTrackedMints(): void {
@@ -283,8 +319,10 @@ class PumpFunRunner {
             const index = this.trackedMints.indexOf(staleMint);
             this.trackedMints.splice(index, 1);
 
-            if (this.ws && this.ws.readyState === WebSocket.OPEN && this.subscribedMints.has(staleMint)) {
-                this.ws.send(JSON.stringify({ method: 'unsubscribeTokenTrade', keys: [staleMint] }));
+            const unwatch = this.curveUnsubscribers.get(staleMint);
+            if (unwatch) {
+                unwatch();
+                this.curveUnsubscribers.delete(staleMint);
             }
 
             this.subscribedMints.delete(staleMint);

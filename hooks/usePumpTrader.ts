@@ -28,6 +28,7 @@ import {
     hasTp1Sell,
     ManagedExitStrategy
 } from '../utils/tradeExit';
+import { watchBondingCurve } from '../utils/bondingCurveWatcher';
 
 const LIVE_TRADE_SETTLEMENT_WARMUP_SECONDS = 20;
 
@@ -162,6 +163,7 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
     const wsRef = useRef<WebSocket | null>(null);
     const lastWebsocketRefreshRef = useRef(0);
     const marketFeedCacheRef = useRef<Map<string, TokenData>>(new Map());
+    const curveUnsubscribersRef = useRef<Map<string, () => void>>(new Map());
 
     // Initial Load
     useEffect(() => {
@@ -466,8 +468,8 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
                 }
                 const costBasis = (effectiveTrade.buyPrice || 0) * soldTokenAmount;
 
-                const isStale = effectiveTrade.lastPriceUpdate && (Date.now() - effectiveTrade.lastPriceUpdate > 120000);
-                const effectiveSellPrice = isStale ? 0 : sellPrice;
+                const fallbackPrice = effectiveTrade.currentPrice > 0 ? effectiveTrade.currentPrice : (effectiveTrade.buyPrice || 0);
+                const effectiveSellPrice = sellPrice > 0 ? sellPrice : fallbackPrice;
                 const sellExecution = estimatePaperSellExecution({
                     observedPrice: effectiveSellPrice,
                     amountSolPaid: effectiveTrade.amountSolPaid || 0,
@@ -891,53 +893,56 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
     const openTradeSubscriptionKey = openTradeMints.join(',');
     const hasFastExitTrade = activeTrades.some(t => t.status === "open" && !!t.exitStrategy?.maxHoldTime && t.exitStrategy.maxHoldTime <= 90);
 
-    // WebSocket Hook
+    // Real-Time On-Chain Price Watcher for Open Trades
     useEffect(() => {
         if (!wallet && !isDemo) return;
 
         if (!openTradeSubscriptionKey) {
-            if (wsRef.current) {
-                wsRef.current.close();
-                wsRef.current = null;
-            }
             return;
         }
 
         const subscriptionMints = openTradeSubscriptionKey.split(',').filter(Boolean);
-        const ws = new WebSocket('wss://pumpportal.fun/api/data');
-        wsRef.current = ws;
+        const unsubs: Array<() => void> = [];
 
-        ws.onopen = () => {
-            ws.send(JSON.stringify({ method: "subscribeTokenTrade", keys: subscriptionMints }));
-            void updatePrices();
-        };
-
-        ws.onmessage = (event) => {
+        subscriptionMints.forEach(mint => {
             try {
-                const data = JSON.parse(event.data);
-                if (!data?.mint || (!data.vSolInBondingCurve && !data.price)) return;
-
-                recordTradeFeedEvent(data);
-
-                const now = Date.now();
-                const minRefreshMs = hasFastExitTrade ? 300 : 750;
-                if ((now - lastWebsocketRefreshRef.current) < minRefreshMs) return;
-                lastWebsocketRefreshRef.current = now;
-                void updatePrices();
-            } catch {
-                // Ignore malformed websocket messages from the live feed.
+                const unwatch = watchBondingCurve(connection, mint, (update) => {
+                    const price = update.price;
+                    if (price > 0) {
+                        setActiveTrades(prev => prev.map(t => {
+                            if (t.mint !== mint || t.status !== "open") return t;
+                            const buyPrice = (t.buyPrice && t.buyPrice > 0.000000001) ? t.buyPrice : price;
+                            const pnl = buyPrice > 0 ? ((price - buyPrice) / buyPrice) * 100 : 0;
+                            const highestPrice = t.highestPrice ? Math.max(t.highestPrice, price) : price;
+                            const lowestPrice = t.lowestPrice ? Math.min(t.lowestPrice, price) : price;
+                            return {
+                                ...t,
+                                buyPrice,
+                                currentPrice: price,
+                                pnlPercent: pnl,
+                                highestPrice,
+                                lowestPrice,
+                                lastPriceUpdate: Date.now(),
+                                lastPriceChangeTime: price !== t.currentPrice ? Date.now() : t.lastPriceChangeTime,
+                                lastLiquidity: update.vSolInBondingCurve
+                            };
+                        }));
+                    }
+                });
+                unsubs.push(unwatch);
+            } catch (err) {
+                console.warn(`[watchBondingCurve] subscription failed for ${mint}:`, err);
             }
-        };
+        });
 
         return () => {
-            if (wsRef.current === ws) {
-                wsRef.current = null;
-            }
-            ws.close();
+            unsubs.forEach(u => {
+                try { u(); } catch {}
+            });
         };
-    }, [wallet, isDemo, openTradeSubscriptionKey, updatePrices, hasFastExitTrade, recordTradeFeedEvent]);
+    }, [connection, isDemo, openTradeSubscriptionKey, wallet]);
 
-    // Polling Hook (2s Heartbeat)
+    // Polling Hook (2s Heartbeat Fallback)
     useEffect(() => {
         const intervalMs = hasFastExitTrade ? 1000 : 2000;
         const interval = setInterval(updatePrices, intervalMs);
@@ -945,9 +950,9 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
     }, [updatePrices, hasFastExitTrade]);
 
     const subscribeToToken = (mint: string) => {
-        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-            wsRef.current.send(JSON.stringify({ method: "subscribeTokenTrade", keys: [mint] }));
-        }
+        try {
+            watchBondingCurve(connection, mint, () => {});
+        } catch {}
     };
 
     const buyToken = async (mint: string, symbol: string, amountSol: number, slippage: number = 15, initialPrice?: number, exitStrategy?: ActiveTrade['exitStrategy'], tradeOptions?: BuyTradeOptions) => {
