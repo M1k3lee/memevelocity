@@ -24,6 +24,7 @@ export type CreatorStats = {
     lastSeen: number;
 };
 const creatorReputation = new Map<string, CreatorStats>();
+const creatorSeenMints = new Map<string, Set<string>>();
 const NAME_COOLDOWN = 20 * 60 * 1000; // 20 min — scammers often wait out a 5-min window
 const METADATA_URI_COOLDOWN = 30 * 60 * 1000; // 30 min — metadata re-use is a strong copycat signal
 // Keep reputation around longer than the anti-copycat caches — a trusted
@@ -105,13 +106,21 @@ export function markCreatorSuspicious(creator: string | null | undefined): void 
     creatorReputation.set(creator, stats);
 }
 
-function recordCreatorLaunch(creator: string | null | undefined): CreatorStats | null {
+function recordCreatorLaunch(creator: string | null | undefined, mint?: string): CreatorStats | null {
     if (!creator) return null;
     const now = Date.now();
     const stats = creatorReputation.get(creator) || emptyCreatorStats(now);
-    stats.launches += 1;
-    stats.lastSeen = now;
-    creatorReputation.set(creator, stats);
+    let seen = creatorSeenMints.get(creator);
+    if (!seen) {
+        seen = new Set<string>();
+        creatorSeenMints.set(creator, seen);
+    }
+    if (!mint || !seen.has(mint)) {
+        if (mint) seen.add(mint);
+        stats.launches += 1;
+        stats.lastSeen = now;
+        creatorReputation.set(creator, stats);
+    }
     return stats;
 }
 
@@ -235,7 +244,7 @@ export function detectRug(
     // token that we flagged as suspicious, treat new launches from them as
     // rug candidates. Legitimate creators occasionally launch a second token,
     // but serial launches from the same wallet are overwhelmingly rugs.
-    const creatorStats = recordCreatorLaunch(creator);
+    const creatorStats = recordCreatorLaunch(creator, token.mint);
     if (creatorStats && creatorStats.suspiciousLaunches >= 1 && riskMode !== 'high') {
         isRug = true;
         confidence = 92;

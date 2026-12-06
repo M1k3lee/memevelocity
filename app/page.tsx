@@ -1283,10 +1283,7 @@ export default function Home() {
       const rugDetection = detectRug(token, config.mode);
 
       if (rugDetection.isRug) {
-        // Don't log rugs during retries to keep console clean
-        if (!isRetrying) {
-          addLog(`🚨 RUG DETECTED: ${token.symbol} - ${rugDetection.reason} (Confidence: ${rugDetection.confidence}%)`);
-        }
+        addLog(`🚨 RUG DETECTED: ${token.symbol} - ${rugDetection.reason} (Confidence: ${rugDetection.confidence}%)`);
         processedMints.current.add(token.mint); // Finalized as rug
         return;
       }
