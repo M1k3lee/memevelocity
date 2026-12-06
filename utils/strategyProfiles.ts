@@ -15,7 +15,7 @@ export type InternalMode =
 export type VisibleStrategyMode = 'god' | 'micro' | 'degen' | 'sniper' | 'velocity' | 'custom';
 
 // Bump this when preset defaults change and saved UI configs should refresh.
-export const STRATEGY_PRESET_VERSION = 10;
+export const STRATEGY_PRESET_VERSION = 11;
 
 export interface StrategyAdvancedConfig {
     minLiquidity: number;
@@ -105,7 +105,7 @@ export function getStrategyPresetConfig(profile: VisibleStrategyMode): StrategyP
                 mode: 'god',
                 amount: 0.03,
                 takeProfit: 20,
-                stopLoss: 8,
+                stopLoss: 12,
                 maxConcurrentTrades: 2,
                 dynamicSizing: true,
                 advanced: {
