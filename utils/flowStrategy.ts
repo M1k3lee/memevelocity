@@ -84,15 +84,15 @@ export function getFlowEntryOptions(mode: FlowMode): FlowEntryOptions {
         case 'god':
         case 'custom':
             return {
-                minAgeSeconds: 8,
-                maxAgeSeconds: 105,
-                minUniqueTraders: 4,
-                minBuyCount: 4,
+                minAgeSeconds: 18,
+                maxAgeSeconds: 180,
+                minUniqueTraders: 7,
+                minBuyCount: 7,
                 maxSellToBuyRatio: 0.42,
-                minLiquidityGrowthSol: 2.5,
-                minBuyPressure: 0.58,
-                maxLargestTraderShare: 0.72,
-                maxEntryPriceChangePercent: 50,
+                minLiquidityGrowthSol: 4.5,
+                minBuyPressure: 0.6,
+                maxLargestTraderShare: 0.55,
+                maxEntryPriceChangePercent: 60,
                 maxEntryImpactPercent: 2.2
             };
         case 'micro':
@@ -200,7 +200,7 @@ export function evaluateFlowEntry(input: FlowEntryInput, options: FlowEntryOptio
         };
     }
 
-    if (liquiditySol > 46) {
+    if (liquiditySol > 48) {
         return {
             status: 'reject',
             reason: `Already at ${liquiditySol.toFixed(1)} SOL reserves (+${(((liquiditySol / 30) ** 2 - 1) * 100).toFixed(0)}% above launch) — too late`

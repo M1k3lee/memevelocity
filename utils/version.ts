@@ -5,7 +5,7 @@
 // To bump the version, just commit. The patch number is the current commit
 // count and the short SHA is the current HEAD.
 
-export const APP_VERSION_SEMVER = "1.0.199";
-export const APP_VERSION_LABEL = "v1.0.199+dirty BETA · 5848c3c";
-export const APP_VERSION_SHA = "5848c3c";
-export const APP_VERSION_DATE = "2026-12-06 22:02 UTC";
+export const APP_VERSION_SEMVER = "1.0.200";
+export const APP_VERSION_LABEL = "v1.0.200+dirty BETA · 25ab177";
+export const APP_VERSION_SHA = "25ab177";
+export const APP_VERSION_DATE = "2026-12-06 23:25 UTC";
