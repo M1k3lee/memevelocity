@@ -89,10 +89,10 @@ export function getFlowEntryOptions(mode: FlowMode): FlowEntryOptions {
                 minUniqueTraders: 4,
                 minBuyCount: 4,
                 maxSellToBuyRatio: 0.42,
-                minLiquidityGrowthSol: 3.0,
+                minLiquidityGrowthSol: 2.5,
                 minBuyPressure: 0.58,
                 maxLargestTraderShare: 0.72,
-                maxEntryPriceChangePercent: 45,
+                maxEntryPriceChangePercent: 50,
                 maxEntryImpactPercent: 2.2
             };
         case 'micro':
@@ -249,6 +249,9 @@ export function evaluateFlowEntry(input: FlowEntryInput, options: FlowEntryOptio
         }
         if (buyPressure < options.minBuyPressure) {
             return `Buy pressure ${(buyPressure * 100).toFixed(0)}% below ${(options.minBuyPressure * 100).toFixed(0)}%`;
+        }
+        if (netFlowSol < options.minLiquidityGrowthSol * 0.5) {
+            return `Net flow ${netFlowSol.toFixed(2)} SOL below ${(options.minLiquidityGrowthSol * 0.5).toFixed(2)} SOL`;
         }
         if (priceChangePercent <= 0) {
             return `Waiting for upward momentum (${priceChangePercent.toFixed(1)}%)`;
