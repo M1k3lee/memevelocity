@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import dynamic from 'next/dynamic';
 import { createConnection, getPumpData } from '../utils/solanaManager';
 import { usePumpTrader } from '../hooks/usePumpTrader';
 import type { TokenData } from '../types/token';
@@ -35,15 +34,15 @@ import {
   hasTp2Sell
 } from '../utils/tradeExit';
 
-// Dynamic imports for components
-const WalletManager = dynamic(() => import('../components/WalletManager'), { ssr: false });
-const BotControls = dynamic(() => import('../components/BotControls'), { ssr: false });
-const LiveFeed = dynamic(() => import('../components/LiveFeed'), { ssr: false });
-const ActiveTrades = dynamic(() => import('../components/ActiveTrades'), { ssr: false });
-const DashboardStats = dynamic(() => import('../components/DashboardStats'), { ssr: false });
-const TradeHistory = dynamic(() => import('../components/TradeHistory'), { ssr: false });
-const WalletRadar = dynamic(() => import('../components/WalletRadar'), { ssr: false });
-const CounterfactualReview = dynamic(() => import('../components/CounterfactualReview'), { ssr: false });
+// Static imports so all dashboard & tab components bundle together and avoid ChunkLoadError on GitHub Pages
+import WalletManager from '../components/WalletManager';
+import BotControls from '../components/BotControls';
+import LiveFeed from '../components/LiveFeed';
+import ActiveTrades from '../components/ActiveTrades';
+import DashboardStats from '../components/DashboardStats';
+import TradeHistory from '../components/TradeHistory';
+import WalletRadar from '../components/WalletRadar';
+import CounterfactualReview from '../components/CounterfactualReview';
 
 const PAPER_TRADE_EXIT_WARMUP_SECONDS = 10;
 const LIVE_TRADE_SETTLEMENT_WARMUP_SECONDS = 20;
