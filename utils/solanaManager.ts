@@ -3,8 +3,9 @@ import { createCloseAccountInstruction } from "@solana/spl-token";
 import bs58 from "bs58";
 import { calculateBondingCurveProgress, calculatePumpPrice } from "./pumpMath";
 
-// Official Solana public endpoint for fallback/dev use. Production should use a private RPC.
-const DEFAULT_RPC = "https://api.mainnet-beta.solana.com";
+// CORS-friendly Solana public RPC endpoint for browser & fallback use (api.mainnet-beta.solana.com returns 403 in browsers).
+const DEFAULT_RPC = "https://solana-rpc.publicnode.com";
+const DEFAULT_WS = "wss://solana-rpc.publicnode.com";
 
 // Validate Helius API key format
 const isValidHeliusKey = (key: string): boolean => {
@@ -22,12 +23,13 @@ const isValidHeliusKey = (key: string): boolean => {
 export const createConnection = (heliusKey?: string) => {
     const useHelius = heliusKey && isValidHeliusKey(heliusKey);
     const url = useHelius ? `https://mainnet.helius-rpc.com/?api-key=${heliusKey}` : DEFAULT_RPC;
+    const wsEndpoint = useHelius ? `wss://mainnet.helius-rpc.com/?api-key=${heliusKey}` : DEFAULT_WS;
     if (useHelius) {
         console.log(`[createConnection] Using Helius RPC with key: ${heliusKey.substring(0, 8)}...`);
     } else {
-        console.log(`[createConnection] Using public RPC (Helius key: ${heliusKey ? 'invalid' : 'not provided'})`);
+        console.log(`[createConnection] Using PublicNode RPC (Helius key: ${heliusKey ? 'invalid' : 'not provided'})`);
     }
-    return new Connection(url, "confirmed");
+    return new Connection(url, { commitment: "confirmed", wsEndpoint });
 };
 
 // Initial connection
