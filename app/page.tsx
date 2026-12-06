@@ -1182,8 +1182,8 @@ export default function Home() {
   const pendingRetries = useRef<Set<string>>(new Set());
   const lastCapacityLogAt = useRef(0);
   const lastRiskPauseLogAt = useRef(0);
-  const normalAnalysisCooldownMs = 8000;  // was 25000 — 25s was silently dropping most tokens
-  const retryAnalysisCooldownMs = 8000;
+  const normalAnalysisCooldownMs = 4000;
+  const retryAnalysisCooldownMs = 0; // Retries scheduled by scheduleRetry() must never be blocked by cooldown
 
   useEffect(() => {
     balanceRef.current = realBalance;
@@ -1249,10 +1249,7 @@ export default function Home() {
       return;
     }
 
-    analyzingMints.current.add(token.mint);
-    analysisCooldowns.current.set(token.mint, Date.now());
-
-    // 2. RATE LIMITING & CONCURRENCY
+    // 2. RATE LIMITING & CONCURRENCY (before locking analyzingMints so early returns never leak)
       const timeSinceLastTrade = Date.now() - lastTradeTime;
       if (timeSinceLastTrade < dynamicMinTimeBetweenTrades) {
         return;
@@ -1275,6 +1272,10 @@ export default function Home() {
       if (activeTrades.some(t => t.mint === token.mint && t.status !== 'closed')) {
         return;
       }
+
+    analyzingMints.current.add(token.mint);
+    analysisCooldowns.current.set(token.mint, Date.now());
+    try {
 
       // === ADVANCED RUG DETECTION (Early Filter) ===
       // This catches obvious scams BEFORE expensive analysis
@@ -2361,26 +2362,9 @@ export default function Home() {
         }
       }
 
-      const shouldQueueYoungTokenRetry =
-        age < 30 &&
-        config.mode !== 'high' &&
-        config.mode !== 'first' &&
-        config.mode !== 'scalp' &&
-        liquidityGrowth < 0.1 &&
-        momentum < 1.5;
-
-      if (shouldQueueYoungTokenRetry) {
+      if (false && age < 30 && liquidityGrowth < 0.1 && momentum < 1.5) {
         scheduleRetry(15000, `â³ ${token.symbol} too new (${age.toFixed(1)}s). Monitoring for activity...`);
         return;
-      }
-
-      if (age < 30 && config.mode !== 'high' && config.mode !== 'first' && config.mode !== 'scalp') {
-        if (liquidityGrowth < 0.1 && momentum < 1.5) {
-          // Use scheduleRetry so the pending flag is cleared before the callback fires,
-          // allowing subsequent retries if the token still isn't ready.
-          scheduleRetry(15000, `⏳ ${token.symbol} too new (${age.toFixed(1)}s). Monitoring for activity...`);
-          return;
-        }
       }
 
       // Full enhanced analysis
@@ -2687,7 +2671,9 @@ export default function Home() {
         addLog(`🚫 Fallback blocked: ${token.symbol} analysis failed, so no trade was placed.`);
       }
     }
-    analyzingMints.current.delete(token.mint);
+    } finally {
+      analyzingMints.current.delete(token.mint);
+    }
   }, [config.isRunning, config.isDemo, config.mode, config.amount, config.heliusKey, wallet, activeTrades, tradeHistory, buyToken, realBalance, connection, addLog]);
 
   // Automated Sell Logic (TP/SL + Speed Trading)

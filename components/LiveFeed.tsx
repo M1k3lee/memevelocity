@@ -163,7 +163,7 @@ export default function LiveFeed({ onTokenDetected, isDemo = false, isSimulating
     const trackedMintsRef = useRef<string[]>([]);
     const subscribedMintsRef = useRef<Set<string>>(new Set());
     const lastFeedEventAtRef = useRef(Date.now());
-    const MAX_TRACKED_MINTS = 200;
+    const MAX_TRACKED_MINTS = 35;
     // Prune caches every 5 minutes to prevent memory leaks
     const CACHE_PRUNE_INTERVAL = 5 * 60 * 1000;
     const lastPruneRef = useRef(Date.now());
@@ -375,6 +375,13 @@ export default function LiveFeed({ onTokenDetected, isDemo = false, isSimulating
             trackedMintsRef.current.push(mint);
         }
 
+        if (wsRef.current?.readyState === WebSocket.OPEN && !subscribedMintsRef.current.has(mint)) {
+            subscribedMintsRef.current.add(mint);
+            try {
+                wsRef.current.send(JSON.stringify({ method: "subscribeTokenTrade", keys: [mint] }));
+            } catch {}
+        }
+
         if (curveUnsubscribersRef.current.has(mint)) {
             return;
         }
@@ -400,7 +407,7 @@ export default function LiveFeed({ onTokenDetected, isDemo = false, isSimulating
                         vTokensInBondingCurve: update.vTokensInBondingCurve,
                         marketCapSol: update.vSolInBondingCurve,
                         initialBuy: existing?.initialBuy || 0,
-                        traderPublicKey: existing?.traderPublicKey || '',
+                        traderPublicKey: update.traderPublicKey,
                         creatorPublicKey: existing?.creatorPublicKey || '',
                         timestamp: update.lastUpdatedAt || Date.now()
                     };

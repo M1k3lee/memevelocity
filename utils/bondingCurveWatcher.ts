@@ -24,6 +24,7 @@ export interface BondingCurveUpdate extends BondingCurveState {
     deltaSol: number;
     isBuy: boolean;
     isLargeDrop: boolean;
+    traderPublicKey: string;
 }
 
 type CurveListener = (update: BondingCurveUpdate) => void;
@@ -130,25 +131,27 @@ function handleAccountChange(
 
     tradeSequence++;
     const traderKey = `trader_${watch.mint.slice(0, 6)}_${tradeSequence}`;
+    const effectiveTraderKey = isLargeDrop ? (baseToken?.creatorPublicKey || traderKey) : traderKey;
 
     const update: BondingCurveUpdate = {
         ...parsed,
         previousVSol,
         deltaSol,
         isBuy,
-        isLargeDrop
+        isLargeDrop,
+        traderPublicKey: effectiveTraderKey
     };
 
     watch.state = parsed;
     watch.lastDispatchedAt = Date.now();
 
-    // Record into global market snapshot
+    // Update latest token cache (listeners handle recordMarketEvent once)
     if (absDelta > 0.0001 || !previousState) {
         const syntheticEvent: TokenData = {
             mint: watch.mint,
             symbol: baseToken?.symbol || '',
             name: baseToken?.name || '',
-            traderPublicKey: isLargeDrop ? (baseToken?.creatorPublicKey || traderKey) : traderKey,
+            traderPublicKey: effectiveTraderKey,
             creatorPublicKey: baseToken?.creatorPublicKey || '',
             txType: isBuy ? 'buy' : 'sell',
             initialBuy: baseToken?.initialBuy || 0,
@@ -162,7 +165,6 @@ function handleAccountChange(
         };
 
         recordLatestToken(syntheticEvent);
-        recordMarketEvent(syntheticEvent);
     }
 
     // Notify all listeners
@@ -236,7 +238,8 @@ export function watchBondingCurve(
                 previousVSol: watch.state.vSolInBondingCurve,
                 deltaSol: 0,
                 isBuy: true,
-                isLargeDrop: false
+                isLargeDrop: false,
+                traderPublicKey: `trader_${mintAddress.slice(0, 6)}_init`
             });
         } catch {}
     }
