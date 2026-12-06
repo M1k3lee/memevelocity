@@ -329,22 +329,10 @@ export function detectRug(
         }
     }
 
-    if (!isRug && age < 120) {
-        if (age > 5 && liquidityGrowth < 0.1) {
-            if (riskMode === 'high') {
-                warnings.push(`Very new token (${age.toFixed(0)}s) with no liquidity growth`);
-                confidence = Math.max(confidence, 40);
-            } else {
-                isRug = true;
-                confidence = 85;
-                reason = `TOO NEW + NO GROWTH: ${age.toFixed(0)}s old with no liquidity growth`;
-            }
-        } else if (age > 30 && liquidityGrowth < 0.5 && riskMode !== 'high') {
-            isRug = true;
-            confidence = 85;
-            reason = `STAGNANT: ${age.toFixed(0)}s old with only ${liquidityGrowth.toFixed(2)} SOL growth`;
-        }
-    }
+    // Note: Do NOT permanently ban slow-starting launches as rugs at 5s-30s.
+    // Organic non-bundled tokens often sit quiet for 10-30s before taking off
+    // (e.g. BARLEY 55 SOL, PYPE 1249 SOL). flowStrategy.ts already gates entry
+    // on 2.5+ SOL organic inflow and retires tokens after maxAgeSeconds (105s).
 
     if (!isRug && liquidityGrowth < -2) {
         isRug = true;
