@@ -784,7 +784,9 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
 
                         const prevLiq = trade.lastLiquidity || 0;
                         if (shouldManageEmergencyExitsInHook && prevLiq > 0 && trade.lastPriceUpdate) {
-                            const rugDropThreshold = isFastCompoundTrade ? 0.1 : 0.2;
+                            // Synced with bot/runner.ts: normal pump.fun volatility regularly
+                            // causes 10-20% transient liquidity dips; only panic-sell >25-35% drops.
+                            const rugDropThreshold = isFastCompoundTrade ? 0.25 : 0.35;
                             if (currentLiquidity > 0 && prevLiq > 5 && (prevLiq - currentLiquidity) / prevLiq > rugDropThreshold) {
                                 updates.set(trade.mint, { status: "selling", lastLiquidity: currentLiquidity });
                                 sellToken(trade.mint, 100, sellSnapshot);
