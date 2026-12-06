@@ -200,6 +200,13 @@ export function evaluateFlowEntry(input: FlowEntryInput, options: FlowEntryOptio
         };
     }
 
+    if (liquiditySol > 46) {
+        return {
+            status: 'reject',
+            reason: `Already at ${liquiditySol.toFixed(1)} SOL reserves (+${(((liquiditySol / 30) ** 2 - 1) * 100).toFixed(0)}% above launch) — too late`
+        };
+    }
+
     if (priceChangePercent > options.maxEntryPriceChangePercent) {
         return {
             status: 'reject',

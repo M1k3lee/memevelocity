@@ -3,6 +3,7 @@ import { getMarketSnapshot } from './marketData';
 import type { TokenData } from '../types/token';
 import { getTokenAgeSeconds } from './tokenTiming';
 import { evaluateFlowEntry, getFlowEntryOptions, type FlowMode } from './flowStrategy';
+import { hasUsableTokenIdentity } from './tokenIdentity';
 
 // Canonical five-mode vocabulary — callers already resolve legacy aliases
 // (runner/safe/medium/high/velocity/scalp/first) to one of these via
@@ -26,6 +27,13 @@ export function evaluateLiveEntryGuard(
     analysis: EnhancedAnalysis,
     amountSol: number
 ): EntryGuardDecision {
+    if (!hasUsableTokenIdentity(token.symbol)) {
+        return {
+            status: 'reject',
+            reason: 'Missing token symbol / metadata'
+        };
+    }
+
     if (analysis.metrics.launchFlags.hardBlock) {
         return {
             status: 'reject',
