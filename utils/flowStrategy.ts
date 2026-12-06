@@ -174,9 +174,8 @@ export function evaluateFlowEntry(input: FlowEntryInput, options: FlowEntryOptio
     }
 
     // Sniper-flip tape: pump-and-dumps show near-1:1 buy/sell prints from the
-    // first seconds. Genuine runners are mostly accumulation early — but one
-    // or two early sells are normal, so demand a real sample (6+ trades)
-    // before treating the ratio as signal.
+    // first seconds. Genuine runners are mostly accumulation early — keep
+    // sell-to-buy ratio tight to avoid ruggy reversals like milkers-7qikkz.
     if (tradeCount >= 7 && sellCount > buyCount * options.maxSellToBuyRatio) {
         return {
             status: 'reject',

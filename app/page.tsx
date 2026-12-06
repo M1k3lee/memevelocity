@@ -2926,42 +2926,37 @@ export default function Home() {
         }
       }
 
-      // Profit Protection: If we're in profit but price starts dropping, exit quickly
-      // This prevents giving back profits on meme tokens
+      // Profit Protection: synced with bot/runner.ts so normal 10-15% consolidations
+      // aren't exited prematurely before TP1 (+20%).
       if (!runnerActive && trade.buyPrice > 0 && trade.currentPrice > 0 && trade.highestPrice) {
-        // If we were up 10%+ but now down to 5% or less, exit to protect profits
-        if (peakPnl >= 10 && currentPnl <= 5 && currentPnl > 0) {
+        if (peakPnl >= 18 && currentPnl <= 3 && currentPnl > 0) {
           addLog(`💰 PROFIT PROTECTION: ${trade.symbol} dropped from ${peakPnl.toFixed(1)}% to ${currentPnl.toFixed(1)}%. Securing profits...`);
           sellToken(trade.mint, 100);
           return;
         }
 
-        // If we were up 20%+ but now down to 10% or less, exit immediately
-        if (peakPnl >= 20 && currentPnl <= 10 && currentPnl > 0) {
+        if (peakPnl >= 30 && currentPnl <= 8 && currentPnl > 0) {
           addLog(`💰 PROFIT PROTECTION: ${trade.symbol} dropped from ${peakPnl.toFixed(1)}% to ${currentPnl.toFixed(1)}%. Exiting...`);
           sellToken(trade.mint, 100);
           return;
         }
       }
 
-      // ADAPTIVE TRAILING STOP: Tightens as profit increases
-      // More profit = tighter stop to protect gains
+      // ADAPTIVE TRAILING STOP: synced with bot/runner.ts
       if (!runnerActive && trade.highestPrice && trade.highestPrice > trade.buyPrice && trade.buyPrice > 0) {
         const peakGain = peakPnl;
         const currentDropFromPeak = ((trade.highestPrice - trade.currentPrice) / trade.highestPrice) * 100;
 
-        // Adaptive trailing stop: Tighter stops as profit increases
-        let trailingStopPercent = 15; // Default 15% from peak
+        let trailingStopPercent = 20;
         if (peakGain >= 50) {
-          trailingStopPercent = 8; // Tight stop at 50%+ profit (protect big gains)
+          trailingStopPercent = 12;
         } else if (peakGain >= 30) {
-          trailingStopPercent = 10; // Medium stop at 30%+ profit
-        } else if (peakGain >= 15) {
-          trailingStopPercent = 12; // Slightly tighter at 15%+ profit
+          trailingStopPercent = 15;
+        } else if (peakGain >= 18) {
+          trailingStopPercent = 17;
         }
 
-        // If we've gained at least 10% and now dropped X% from peak, sell
-        if (peakGain >= 10 && currentDropFromPeak >= trailingStopPercent) {
+        if (peakGain >= 15 && currentDropFromPeak >= trailingStopPercent) {
           addLog(`📉 ADAPTIVE TRAILING STOP: ${trade.symbol} dropped ${currentDropFromPeak.toFixed(1)}% from peak (${peakGain.toFixed(1)}% gain, ${trailingStopPercent}% stop). Selling...`);
           sellToken(trade.mint, 100);
           return;
