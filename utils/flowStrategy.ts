@@ -80,56 +80,56 @@ export type FlowMode = 'god' | 'micro' | 'degen' | 'sniper' | 'custom';
 export function getFlowEntryOptions(mode: FlowMode): FlowEntryOptions {
     switch (mode) {
         case 'god':
-            return {
-                minAgeSeconds: 10,
-                maxAgeSeconds: 120,
-                minUniqueTraders: 5,
-                minBuyCount: 5,
-                maxSellToBuyRatio: 0.4,
-                minLiquidityGrowthSol: 5,
-                minBuyPressure: 0.5,
-                maxLargestTraderShare: 0.8,
-                maxEntryPriceChangePercent: 25,
-                maxEntryImpactPercent: 2.0
-            };
-        case 'micro':
         case 'custom':
             return {
-                minAgeSeconds: 10,
-                maxAgeSeconds: 120,
-                minUniqueTraders: 5,
-                minBuyCount: 5,
+                minAgeSeconds: 8,
+                maxAgeSeconds: 105,
+                minUniqueTraders: 4,
+                minBuyCount: 4,
                 maxSellToBuyRatio: 0.4,
-                minLiquidityGrowthSol: 5,
-                minBuyPressure: 0.5,
+                minLiquidityGrowthSol: 3.0,
+                minBuyPressure: 0.58,
+                maxLargestTraderShare: 0.78,
+                maxEntryPriceChangePercent: 45,
+                maxEntryImpactPercent: 2.2
+            };
+        case 'micro':
+            return {
+                minAgeSeconds: 8,
+                maxAgeSeconds: 110,
+                minUniqueTraders: 4,
+                minBuyCount: 4,
+                maxSellToBuyRatio: 0.4,
+                minLiquidityGrowthSol: 3.0,
+                minBuyPressure: 0.55,
                 maxLargestTraderShare: 0.8,
-                maxEntryPriceChangePercent: 40,
+                maxEntryPriceChangePercent: 45,
                 maxEntryImpactPercent: 2.2
             };
         case 'degen':
             return {
-                minAgeSeconds: 8,
-                maxAgeSeconds: 120,
+                minAgeSeconds: 7,
+                maxAgeSeconds: 105,
                 minUniqueTraders: 4,
                 minBuyCount: 4,
                 maxSellToBuyRatio: 0.4,
-                minLiquidityGrowthSol: 5,
-                minBuyPressure: 0.5,
+                minLiquidityGrowthSol: 2.8,
+                minBuyPressure: 0.55,
                 maxLargestTraderShare: 0.8,
-                maxEntryPriceChangePercent: 40,
+                maxEntryPriceChangePercent: 45,
                 maxEntryImpactPercent: 2.5
             };
         case 'sniper':
             return {
                 minAgeSeconds: 6,
                 maxAgeSeconds: 90,
-                minUniqueTraders: 3,
-                minBuyCount: 3,
-                maxSellToBuyRatio: 0.45,
-                minLiquidityGrowthSol: 3,
-                minBuyPressure: 0.5,
-                maxLargestTraderShare: 0.85,
-                maxEntryPriceChangePercent: 40,
+                minUniqueTraders: 4,
+                minBuyCount: 4,
+                maxSellToBuyRatio: 0.42,
+                minLiquidityGrowthSol: 2.5,
+                minBuyPressure: 0.55,
+                maxLargestTraderShare: 0.82,
+                maxEntryPriceChangePercent: 45,
                 maxEntryImpactPercent: 2.5
             };
     }
@@ -175,7 +175,7 @@ export function evaluateFlowEntry(input: FlowEntryInput, options: FlowEntryOptio
     // first seconds. Genuine runners are mostly accumulation early — but one
     // or two early sells are normal, so demand a real sample (6+ trades)
     // before treating the ratio as signal.
-    if (tradeCount >= 6 && sellCount > buyCount * options.maxSellToBuyRatio) {
+    if (tradeCount >= 5 && sellCount > buyCount * options.maxSellToBuyRatio) {
         return {
             status: 'reject',
             reason: `Sell-heavy tape (${sellCount} sells vs ${buyCount} buys) — flip pattern, not accumulation`
@@ -185,14 +185,14 @@ export function evaluateFlowEntry(input: FlowEntryInput, options: FlowEntryOptio
     // One-wallet dominance is structural in the first handful of trades (the
     // first buyer is always most of the volume), so this only means something
     // once the tape has developed.
-    if (tradeCount >= 6 && largestTraderVolumeShare > options.maxLargestTraderShare) {
+    if (tradeCount >= 5 && largestTraderVolumeShare > options.maxLargestTraderShare) {
         return {
             status: 'reject',
             reason: `One wallet dominates the tape (${(largestTraderVolumeShare * 100).toFixed(0)}%)`
         };
     }
 
-    if (netFlowSol <= 0 && age >= 15) {
+    if (netFlowSol <= 0 && age >= 12) {
         return {
             status: 'reject',
             reason: `Net flow non-positive at ${age.toFixed(0)}s (${netFlowSol.toFixed(2)} SOL)`
@@ -207,10 +207,10 @@ export function evaluateFlowEntry(input: FlowEntryInput, options: FlowEntryOptio
     }
 
     // Post-peak chase guard: the move happened and is mostly given back.
-    if (maxPriceChangePercent >= 25) {
+    if (maxPriceChangePercent >= 20) {
         const giveback = Math.max(0, maxPriceChangePercent - priceChangePercent);
         const givebackFraction = Math.min(1, giveback / maxPriceChangePercent);
-        if (givebackFraction >= 0.6) {
+        if (givebackFraction >= 0.5) {
             return {
                 status: 'reject',
                 reason: `Post-peak (peaked ${maxPriceChangePercent.toFixed(0)}%, ${Math.round(givebackFraction * 100)}% given back)`
@@ -244,8 +244,8 @@ export function evaluateFlowEntry(input: FlowEntryInput, options: FlowEntryOptio
         if (buyPressure < options.minBuyPressure) {
             return `Buy pressure ${(buyPressure * 100).toFixed(0)}% below ${(options.minBuyPressure * 100).toFixed(0)}%`;
         }
-        if (priceChangePercent <= -3) {
-            return `Price is fading right now (${priceChangePercent.toFixed(1)}%)`;
+        if (priceChangePercent <= 0) {
+            return `Waiting for upward momentum (${priceChangePercent.toFixed(1)}%)`;
         }
         return null;
     })();

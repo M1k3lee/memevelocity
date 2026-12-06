@@ -147,7 +147,7 @@ function migrateStoredBotConfig(savedConfig: any) {
     : 0;
 
   if (savedPresetVersion < BOT_CONFIG_PRESET_VERSION && normalizedMode !== 'custom') {
-    const preset = getStrategyPresetConfig(normalizedMode);
+    const preset = getStrategyPresetConfig('god');
     migratedConfig.mode = preset.mode;
     migratedConfig.amount = preset.amount;
     migratedConfig.takeProfit = preset.takeProfit;
@@ -155,6 +155,7 @@ function migrateStoredBotConfig(savedConfig: any) {
     migratedConfig.maxConcurrentTrades = preset.maxConcurrentTrades;
     migratedConfig.dynamicSizing = preset.dynamicSizing;
     migratedConfig.advanced = preset.advanced;
+    migratedConfig.isSimulating = false;
   } else if (!migratedConfig.advanced && normalizedMode !== 'custom') {
     migratedConfig.advanced = getStrategyPresetConfig(normalizedMode).advanced;
   }
@@ -966,17 +967,19 @@ export default function Home() {
   // Initialize config with Helius key from localStorage if available (client-side only)
   const [config, setConfig] = useState<any>(() => {
     const savedKey = typeof window !== 'undefined' ? localStorage.getItem('helius_api_key') : '';
+    const defaultPreset = getStrategyPresetConfig('god');
     const defaultConfig = {
       isRunning: false,
-      mode: 'god',
-      amount: 0.008,
-      takeProfit: 30,
-      stopLoss: 5,
-      isDemo: false,
+      mode: defaultPreset.mode,
+      amount: defaultPreset.amount,
+      takeProfit: defaultPreset.takeProfit,
+      stopLoss: defaultPreset.stopLoss,
+      isDemo: true,
       isSimulating: false,
       heliusKey: savedKey || '',
-      maxConcurrentTrades: 1,
-      dynamicSizing: true,
+      maxConcurrentTrades: defaultPreset.maxConcurrentTrades,
+      dynamicSizing: defaultPreset.dynamicSizing,
+      advanced: defaultPreset.advanced,
       presetVersion: BOT_CONFIG_PRESET_VERSION
     };
 
@@ -1229,58 +1232,7 @@ export default function Home() {
       addLog(`🔄 Re-analyzing ${token.symbol} (Wait period over)...`);
     }
 
-    const isLiveMicroMode = !config.isDemo && config.mode === 'micro';
-    const isLiveGodMode = !config.isDemo && config.mode === 'god';
-    const recentLiveTrades = tradeHistory
-      .filter((trade) => trade.status === 'closed' && !trade.isPaper && ((Date.now() - (trade.buyTime || 0)) < 20 * 60 * 1000))
-      .slice(0, 4);
-    let recentLiveLossStreak = 0;
-    let recentLiveLossSol = 0;
-    for (const trade of recentLiveTrades) {
-      const originalCost = trade.originalAmount || trade.amountSolPaid || 0;
-      const realizedProfit = trade.realizedPnlSol ?? ((trade.pnlPercent / 100) * originalCost);
-      if (realizedProfit < 0) {
-        recentLiveLossStreak += 1;
-        recentLiveLossSol += realizedProfit;
-      } else {
-        break;
-      }
-    }
-    const dynamicMinTimeBetweenTrades =
-      isLiveGodMode
-        ? (recentLiveLossStreak >= 1 ? 240000 : 60000)
-        : isLiveMicroMode
-          ? (recentLiveLossStreak >= 2 ? 180000 : recentLiveLossStreak >= 1 ? 45000 : 15000)
-          : minTimeBetweenTrades;
-
-    if (isLiveGodMode && (recentLiveLossStreak >= 2 || recentLiveLossSol <= -0.003)) {
-      addLog(`LIVE GOD HALT: ${recentLiveLossStreak} straight live losses (${recentLiveLossSol.toFixed(4)} SOL). Stopping bot for safety.`);
-      setConfig((prev: any) => ({ ...prev, isRunning: false }));
-      return;
-    }
-
-    if (isLiveMicroMode && (recentLiveLossStreak >= 3 || recentLiveLossSol <= -0.0035)) {
-      addLog(`🛑 LIVE MICRO HALT: ${recentLiveLossStreak} straight live losses (${recentLiveLossSol.toFixed(4)} SOL). Stopping bot for safety.`);
-      setConfig((prev: any) => ({ ...prev, isRunning: false }));
-      return;
-    }
-
-    const tokenIdentity = getTokenIdentityKey(token).toLowerCase();
-    if (isLiveMicroMode || isLiveGodMode) {
-      const recentSameIdentityLoss = tradeHistory.find((trade) => {
-        if (trade.status !== 'closed' || trade.isPaper) return false;
-        const originalCost = trade.originalAmount || trade.amountSolPaid || 0;
-        const realizedProfit = trade.realizedPnlSol ?? ((trade.pnlPercent / 100) * originalCost);
-        if (realizedProfit >= 0) return false;
-        const sameMint = trade.mint === token.mint;
-        const sameIdentity = tokenIdentity && getTokenIdentityKey({ symbol: trade.symbol, name: trade.symbol } as any).toLowerCase() === tokenIdentity;
-        return (sameMint || sameIdentity) && (Date.now() - (trade.buyTime || 0)) < 30 * 60 * 1000;
-      });
-      if (recentSameIdentityLoss) {
-        addLog(`LIVE ${isLiveGodMode ? 'GOD' : 'MICRO'} REJECT: ${token.symbol} matches a recent live loser. Skipping repeat entry.`);
-        return;
-      }
-    }
+    const dynamicMinTimeBetweenTrades = minTimeBetweenTrades;
 
     // 1. DEDUPLICATION (Return if already handled)
     if (processedMints.current.has(token.mint) && !isRetrying) {
@@ -1303,23 +1255,11 @@ export default function Home() {
     // 2. RATE LIMITING & CONCURRENCY
       const timeSinceLastTrade = Date.now() - lastTradeTime;
       if (timeSinceLastTrade < dynamicMinTimeBetweenTrades) {
-        if ((isLiveMicroMode || isLiveGodMode) && recentLiveLossStreak >= 1) {
-          const now = Date.now();
-          if ((now - lastRiskPauseLogAt.current) > 15000) {
-            addLog(`Live ${isLiveGodMode ? 'god' : 'micro'} cooldown: waiting ${Math.ceil((dynamicMinTimeBetweenTrades - timeSinceLastTrade) / 1000)}s after recent live losses before the next entry.`);
-            lastRiskPauseLogAt.current = now;
-          }
-        }
         return;
       }
 
       const openTradesCount = activeTrades.filter(t => t.status === "open").length;
-      const effectiveMaxConcurrentTrades =
-        !config.isDemo && (config.mode === 'micro' || config.mode === 'god')
-          ? 1
-          : (!config.isDemo && config.mode === 'degen' && realBalance > 0 && realBalance < 0.1
-          ? 1
-          : (config.maxConcurrentTrades || 1));
+      const effectiveMaxConcurrentTrades = config.maxConcurrentTrades || 1;
       if (openTradesCount >= effectiveMaxConcurrentTrades) {
         const now = Date.now();
         if ((now - lastCapacityLogAt.current) > 15000) {
@@ -2625,7 +2565,7 @@ export default function Home() {
           : (config.mode === 'micro' ? 'micro' : config.mode === 'custom' ? 'custom' : config.mode);
         const guardDecision = evaluateLiveEntryGuard(guardMode as any, token, analysis, config.amount);
         if (guardDecision.status === 'wait') {
-          scheduleRetry(5000, `⏳ ${token.symbol} guard: ${guardDecision.reason || 'waiting for cleaner confirmation'}`);
+          scheduleRetry(1500, `⏳ ${token.symbol} guard: ${guardDecision.reason || 'waiting for cleaner confirmation'}`);
           return;
         }
         if (guardDecision.status === 'reject') {
@@ -2655,9 +2595,8 @@ export default function Home() {
       // Higher score = larger position (up to 2x base amount)
       // Lower score = smaller position (down to 0.5x base amount)
       let positionSize = config.amount;
-      const liveDegenMinMultiplier = !config.isDemo && (config.mode === 'degen' || config.mode === 'velocity' || config.mode === 'micro') ? 0.75 : 0.5;
       if (config.dynamicSizing) {
-        const scoreMultiplier = Math.max(liveDegenMinMultiplier, Math.min(2.0, (analysis.score / 50)));
+        const scoreMultiplier = Math.max(0.5, Math.min(2.0, (analysis.score / 50)));
         positionSize = config.amount * scoreMultiplier;
 
         if (Math.abs(positionSize - config.amount) > 0.001) {
@@ -2678,7 +2617,7 @@ export default function Home() {
       // Cap position size for safety
       const maxPositionMultiplier = (config.mode === 'degen' || config.mode === 'velocity') ? 1.25 : 2;
       positionSize = Math.min(positionSize, config.amount * maxPositionMultiplier);
-      positionSize = Math.max(positionSize, config.amount * (!config.isDemo && (config.mode === 'degen' || config.mode === 'velocity' || config.mode === 'micro') ? 0.75 : 0.3));
+      positionSize = Math.max(positionSize, config.amount * 0.5);
 
       console.log("[onTokenDetected] ✅ Executing buy for:", token.symbol, "Amount:", positionSize.toFixed(4), "SOL", "Score:", analysis.score, "Curve:", analysis.bondingCurveProgress.toFixed(1) + "%");
       const initialPrice = token.vSolInBondingCurve > 0 && token.vTokensInBondingCurve > 0
@@ -2810,18 +2749,16 @@ export default function Home() {
       };
 
       const holdTimeSeconds = trade.buyTime ? (Date.now() - trade.buyTime) / 1000 : 0;
-      const paperTradeWarmupSeconds = getPaperExitWarmupSeconds(trade);
-      const paperTradeWarmupActive = (config.isDemo || trade.isPaper) && holdTimeSeconds < paperTradeWarmupSeconds;
-      if (paperTradeWarmupActive) {
+      const settlementPending = !config.isDemo && !trade.isPaper && (trade.amountTokens || 0) <= 0;
+      if (holdTimeSeconds < 2 || settlementPending) {
         return;
       }
 
-      const liveExitWarmupSeconds = getLiveExitWarmupSeconds(config.mode);
-      const liveTradeSettlementActive =
-        !config.isDemo &&
-        !trade.isPaper &&
-        (((trade.amountTokens || 0) <= 0) || holdTimeSeconds < liveExitWarmupSeconds);
-      if (liveTradeSettlementActive) {
+      // Instant Creator-Sell Rug Exit (identical across Paper & Live)
+      const liveSnap = getMarketSnapshot(trade.mint);
+      if (liveSnap && liveSnap.creatorSellCount > 0) {
+        addLog(`🚨 CREATOR SOLD: ${trade.symbol} (${liveSnap.creatorSellCount} sell${liveSnap.creatorSellCount === 1 ? '' : 's'}). Instant rug exit!`);
+        sellToken(trade.mint, 100);
         return;
       }
 
@@ -3150,17 +3087,6 @@ export default function Home() {
         addLog(`🎯 TAKE PROFIT Triggered for ${trade.symbol} at ${currentPnl.toFixed(2)}%`);
         sellToken(trade.mint, 100);
         return;
-      }
-
-      if (config.isDemo && trade.buyTime && trade.buyPrice > 0 && trade.currentPrice > 0) {
-        const holdTime = holdTimeSeconds;
-
-        // Exit stale positions in paper trading (no movement for 2 minutes)
-        if (holdTime >= 120 && Math.abs(currentPnl) < 2) {
-          addLog(`⏱️ STALE POSITION: ${trade.symbol} no movement after ${Math.floor(holdTime)}s. Exiting...`);
-          sellToken(trade.mint, 100);
-          return;
-        }
       }
     });
   }, [activeTrades, config.isRunning, config.takeProfit, config.stopLoss, config.isDemo, config.mode, config.advanced?.slippage, buyToken, sellToken, addLog, updateTrade]);

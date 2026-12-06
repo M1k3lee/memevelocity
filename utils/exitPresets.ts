@@ -9,26 +9,28 @@ export type ExitPresetMode = 'god' | 'micro' | 'degen' | 'sniper' | 'custom';
 export function getPresetExitStrategy(mode: ExitPresetMode): ManagedExitStrategy {
     switch (mode) {
         case 'god':
+        case 'custom':
+        default:
             return {
-                takeProfit: 18,
+                takeProfit: 20,
                 takeProfit2: 45,
-                stopLoss: 7,
-                maxHoldTime: 100,
+                stopLoss: 8,
+                maxHoldTime: 75,
                 trailingStop: false,
                 fastKillLoss: 4,
                 fastKillSeconds: 3,
-                givebackPeakTrigger: 6,
-                givebackFloor: 2,
-                givebackSeconds: 12,
-                stagnationSeconds: 40,
-                stagnationFloor: 0,
+                givebackPeakTrigger: 8,
+                givebackFloor: 1.5,
+                givebackSeconds: 8,
+                stagnationSeconds: 30,
+                stagnationFloor: 1,
                 tp1SellPercent: 50,
                 tp2SellPercent: 25,
                 postTp1FloorPercent: 4,
-                postTp2FloorPercent: 10,
-                runnerMaxHoldTime: 300,
-                runnerTrailingStopPercent: 20,
-                runnerActivationProfit: 15,
+                postTp2FloorPercent: 12,
+                runnerMaxHoldTime: 240,
+                runnerTrailingStopPercent: 16,
+                runnerActivationProfit: 18,
                 runnerTimeExitFloor: 4
             };
         case 'micro':
@@ -99,30 +101,6 @@ export function getPresetExitStrategy(mode: ExitPresetMode): ManagedExitStrategy
                 runnerTrailingStopPercent: 16,
                 runnerActivationProfit: 12,
                 runnerTimeExitFloor: 3
-            };
-        case 'custom':
-        default:
-            return {
-                takeProfit: 18,
-                takeProfit2: 45,
-                stopLoss: 7,
-                maxHoldTime: 100,
-                trailingStop: false,
-                fastKillLoss: 4,
-                fastKillSeconds: 3,
-                givebackPeakTrigger: 6,
-                givebackFloor: 2,
-                givebackSeconds: 12,
-                stagnationSeconds: 40,
-                stagnationFloor: 0,
-                tp1SellPercent: 50,
-                tp2SellPercent: 25,
-                postTp1FloorPercent: 4,
-                postTp2FloorPercent: 10,
-                runnerMaxHoldTime: 300,
-                runnerTrailingStopPercent: 20,
-                runnerActivationProfit: 15,
-                runnerTimeExitFloor: 4
             };
     }
 }

@@ -28,7 +28,7 @@ export default function WalletManager({
     connection,
     vaultBalance = 0,
     profitProtectionEnabled = true,
-    profitProtectionPercent = 25,
+    profitProtectionPercent = 50,
     onWithdrawVault,
     onMoveVaultToTrading,
     onToggleProfitProtection,

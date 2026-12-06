@@ -155,10 +155,12 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
     const processingMintsRef = useRef<Set<string>>(new Set());
     const activeTradesRef = useRef<ActiveTrade[]>([]);
 
-    // Profit Protection Vault
-    const [vaultBalance, setVaultBalance] = useState(0);
+    // Profit Protection Vault (separate paper vs live so testing never contaminates live)
+    const [liveVaultBalance, setLiveVaultBalance] = useState(0);
+    const [paperVaultBalance, setPaperVaultBalance] = useState(0);
     const [profitProtectionEnabled, setProfitProtectionEnabled] = useState(true);
-    const [profitProtectionPercent, setProfitProtectionPercent] = useState(25);
+    const [profitProtectionPercent, setProfitProtectionPercent] = useState(50);
+    const vaultBalance = isDemo ? paperVaultBalance : liveVaultBalance;
 
     const wsRef = useRef<WebSocket | null>(null);
     const lastWebsocketRefreshRef = useRef(0);
@@ -188,15 +190,22 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
         }
         const savedVault = localStorage.getItem('pump_vault_balance');
         if (savedVault) {
-            try { setVaultBalance(parseFloat(savedVault)); } catch (e) { }
+            try { setLiveVaultBalance(parseFloat(savedVault) || 0); } catch (e) { }
+        }
+        const savedPaperVault = localStorage.getItem('pump_paper_vault_balance');
+        if (savedPaperVault) {
+            try { setPaperVaultBalance(parseFloat(savedPaperVault) || 0); } catch (e) { }
         }
         const savedProtectionEnabled = localStorage.getItem('pump_profit_protection_enabled');
         if (savedProtectionEnabled !== null) {
             try { setProfitProtectionEnabled(savedProtectionEnabled === 'true'); } catch (e) { }
         }
+        const vaultVersion = localStorage.getItem('pump_profit_protection_version');
         const savedProtectionPercent = localStorage.getItem('pump_profit_protection_percent');
-        if (savedProtectionPercent) {
-            try { setProfitProtectionPercent(parseInt(savedProtectionPercent)); } catch (e) { }
+        if (vaultVersion === '2' && savedProtectionPercent) {
+            try { setProfitProtectionPercent(parseInt(savedProtectionPercent) || 50); } catch (e) { }
+        } else {
+            localStorage.setItem('pump_profit_protection_version', '2');
         }
     }, []);
 
@@ -219,8 +228,12 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
     }, [stats]);
 
     useEffect(() => {
-        localStorage.setItem('pump_vault_balance', vaultBalance.toString());
-    }, [vaultBalance]);
+        localStorage.setItem('pump_vault_balance', liveVaultBalance.toString());
+    }, [liveVaultBalance]);
+
+    useEffect(() => {
+        localStorage.setItem('pump_paper_vault_balance', paperVaultBalance.toString());
+    }, [paperVaultBalance]);
 
     useEffect(() => {
         localStorage.setItem('pump_profit_protection_enabled', profitProtectionEnabled.toString());
@@ -485,7 +498,13 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
                 const realizedPnlPercent = costBasis > 0 ? (tradingProfit / costBasis) * 100 : 0;
                 const displayExitPrice = soldTokenAmount > 0 ? (revenue / soldTokenAmount) : sellExecution.fillPrice;
 
-                setDemoBalance(prev => prev + costBasis + walletDelta);
+                const skim = (profitProtectionEnabled && tradingProfit > 0)
+                    ? tradingProfit * (profitProtectionPercent / 100)
+                    : 0;
+                if (skim > 0) {
+                    setPaperVaultBalance(prev => prev + skim);
+                }
+                setDemoBalance(prev => prev + costBasis + walletDelta - skim);
 
                 setStats(prev => ({
                     totalProfit: prev.totalProfit + tradingProfit,
@@ -524,6 +543,9 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
                 }
 
                 addLog(`[DEMO] Sold ${amountPercent}% at ${formatTokenPrice(displayExitPrice)} SOL. Trade PnL: ${tradingProfit.toFixed(4)} SOL`);
+                if (skim > 0) {
+                    addLog(`[DEMO] 🛡️ Banked ${profitProtectionPercent}% profit (+${skim.toFixed(4)} SOL) to Safety Vault.`);
+                }
                 if (rentReclaim > 0) {
                     addLog(`[DEMO] Recovered ${rentReclaim.toFixed(4)} SOL token-account rent on close (excluded from PnL%).`);
                 }
@@ -613,7 +635,8 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
 
             if (profitProtectionEnabled && netProfit > 0) {
                 const skim = netProfit * (profitProtectionPercent / 100);
-                setVaultBalance(prev => prev + skim);
+                setLiveVaultBalance(prev => prev + skim);
+                addLog(`🛡️ Banked ${profitProtectionPercent}% profit (+${skim.toFixed(4)} SOL) to Safety Vault.`);
             }
 
             setStats(prev => ({
@@ -669,7 +692,7 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
         } finally {
             processingMintsRef.current.delete(mint);
         }
-    }, [wallet, isDemo, connection, addLog, setDemoBalance, setStats, setActiveTrades, setTradeHistory, profitProtectionEnabled, profitProtectionPercent, setVaultBalance, reclaimMintAccountRent, getWalletSolDeltaFromSignature, confirmLiveTokenBalance]);
+    }, [wallet, isDemo, connection, addLog, setDemoBalance, setStats, setActiveTrades, setTradeHistory, profitProtectionEnabled, profitProtectionPercent, setLiveVaultBalance, setPaperVaultBalance, reclaimMintAccountRent, getWalletSolDeltaFromSignature, confirmLiveTokenBalance]);
 
     // --- PRICE CALCULATION ENGINE ---
 
@@ -756,10 +779,8 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
                         // Live exit decisions are centralized in app/page.tsx to avoid duplicate sell signals.
                         const shouldManageExitsInHook = false;
                         const shouldManageEmergencyExitsInHook =
-                            !isDemo &&
-                            !trade.isPaper &&
-                            (trade.amountTokens || 0) > 0 &&
-                            timeOpen >= liveExitWarmupSeconds;
+                            (trade.isPaper || isDemo || (trade.amountTokens || 0) > 0) &&
+                            timeOpen >= 2;
 
                         const prevLiq = trade.lastLiquidity || 0;
                         if (shouldManageEmergencyExitsInHook && prevLiq > 0 && trade.lastPriceUpdate) {
@@ -997,22 +1018,27 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
             if (!observedPrice) {
                 observedPrice = await getPumpPrice(mint, connection);
             }
+            const paperSizing = fitTradeAmountToBalance(amountSol, demoBalance);
+            const effectivePaperSol = paperSizing.fittedAmountSol;
+            if (effectivePaperSol <= 0) {
+                addLog(`[DEMO] Insufficient balance. Need ${paperSizing.reserveSol.toFixed(4)} SOL reserved for fees.`);
+                processingMintsRef.current.delete(mint);
+                return;
+            }
+            if (paperSizing.adjusted) {
+                addLog(`[DEMO] Auto-size: ${symbol} reduced from ${amountSol.toFixed(4)} to ${effectivePaperSol.toFixed(4)} SOL to keep ${paperSizing.reserveSol.toFixed(4)} SOL in reserve.`);
+            }
             const demoBuyExecution = estimatePaperBuyExecution({
                 observedPrice,
-                amountSol,
+                amountSol: effectivePaperSol,
                 requestedSlippagePercent: slippage,
                 exitStrategy: activeExitStrategy,
                 curve: buyCurve
             });
-            const requiredDemoBalance = amountSol + demoBuyExecution.networkFeeSol + PAPER_TOKEN_ACCOUNT_RENT_SOL;
+            const requiredDemoBalance = effectivePaperSol + demoBuyExecution.networkFeeSol + PAPER_TOKEN_ACCOUNT_RENT_SOL;
 
             if (demoBalance < requiredDemoBalance) {
                 addLog("[DEMO] Insufficient funds for trade.");
-                processingMintsRef.current.delete(mint);
-                return;
-            }
-            if (demoBalance < requiredDemoBalance * 2) {
-                addLog("[DEMO] ⚠️ Low demo balance - stopping.");
                 processingMintsRef.current.delete(mint);
                 return;
             }
@@ -1026,7 +1052,7 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
                 return;
             }
 
-            const tradeableSol = amountSol - PAPER_TOKEN_ACCOUNT_RENT_SOL;
+            const tradeableSol = effectivePaperSol - PAPER_TOKEN_ACCOUNT_RENT_SOL;
             if (tradeableSol <= 0) {
                 addLog(`[DEMO] ❌ ${symbol} position too small after rent allowance. Skipping.`);
                 setDemoBalance(prev => prev + requiredDemoBalance);
@@ -1045,8 +1071,8 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
                 setActiveTrades(prev => prev.map(t => t.mint === mint ? {
                     ...t,
                     amountTokens: combinedTokens,
-                    amountSolPaid: (t.amountSolPaid || 0) + amountSol + demoBuyExecution.networkFeeSol,
-                    originalAmount: (t.originalAmount || 0) + amountSol,
+                    amountSolPaid: (t.amountSolPaid || 0) + effectivePaperSol + demoBuyExecution.networkFeeSol,
+                    originalAmount: (t.originalAmount || 0) + effectivePaperSol,
                     buyPrice: mergedBuyPrice,
                     currentPrice: t.currentPrice > 0 ? t.currentPrice : buyPrice,
                     highestPrice: t.highestPrice && t.highestPrice > 0 ? t.highestPrice : buyPrice,
@@ -1066,9 +1092,9 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
             }
 
             const newTrade: ActiveTrade = {
-                mint, symbol, buyPrice, amountTokens, amountSolPaid: amountSol + demoBuyExecution.networkFeeSol,
+                mint, symbol, buyPrice, amountTokens, amountSolPaid: effectivePaperSol + demoBuyExecution.networkFeeSol,
                 currentPrice: buyPrice, pnlPercent: 0, status: "open",
-                txId: `DEMO-${Date.now()}`, buyTime: Date.now(), exitStrategy: activeExitStrategy, originalAmount: amountSol,
+                txId: `DEMO-${Date.now()}`, buyTime: Date.now(), exitStrategy: activeExitStrategy, originalAmount: effectivePaperSol,
                 highestPrice: buyPrice, lastPriceUpdate: Date.now(), lastPriceChangeTime: Date.now(), partialSells: {}, scaleInPlan: tradeOptions?.scaleInPlan, isPaper: true
             };
             setActiveTrades(prev => [newTrade, ...prev]);
@@ -1091,11 +1117,14 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
         try {
             const balanceBeforeBuy = await getBalance(wallet.publicKey.toBase58(), connection);
             const bal = await getBalance(wallet.publicKey.toBase58(), connection);
-            const sizing = fitTradeAmountToBalance(amountSol, bal);
+            const spendableBal = bal !== null
+                ? Math.max(0, bal - (profitProtectionEnabled ? liveVaultBalance : 0))
+                : null;
+            const sizing = fitTradeAmountToBalance(amountSol, spendableBal);
             const effectiveAmountSol = sizing.fittedAmountSol;
 
             if (bal === null || effectiveAmountSol <= 0) {
-                addLog(`Error: Insufficient balance. Need ${sizing.reserveSol.toFixed(4)} SOL reserved for fees.`);
+                addLog(`Error: Insufficient tradable balance (${spendableBal?.toFixed(4) ?? '0'} SOL free after ${liveVaultBalance.toFixed(4)} SOL Safety Vault & ${sizing.reserveSol.toFixed(4)} SOL fee reserve).`);
                 return;
             }
 
@@ -1384,20 +1413,37 @@ export const usePumpTrader = (wallet: Keypair | null, connection: Connection, he
 
     const withdrawFromVault = (amount: number) => {
         if (amount <= 0 || amount > vaultBalance) return;
-        setVaultBalance(prev => prev - amount);
-        if (isDemo) setDemoBalance(prev => prev + amount);
+        if (isDemo) {
+            setPaperVaultBalance(prev => Math.max(0, prev - amount));
+            setDemoBalance(prev => prev + amount);
+        } else {
+            setLiveVaultBalance(prev => Math.max(0, prev - amount));
+        }
         addLog(`Vault Withdrawal: ${amount.toFixed(4)} SOL`);
     };
 
     const moveVaultToTrading = (amount: number) => {
         if (amount <= 0 || amount > vaultBalance) return;
-        setVaultBalance(prev => prev - amount); setDemoBalance(prev => prev + amount);
-        addLog(`Vault Transfer: ${amount.toFixed(4)} SOL`);
+        if (isDemo) {
+            setPaperVaultBalance(prev => Math.max(0, prev - amount));
+            setDemoBalance(prev => prev + amount);
+        } else {
+            setLiveVaultBalance(prev => Math.max(0, prev - amount));
+        }
+        addLog(`Vault Transfer to Trading: ${amount.toFixed(4)} SOL`);
     };
 
     const toggleProfitProtection = () => setProfitProtectionEnabled(prev => !prev);
     const setProfitProtectionPercentage = (percent: number) => setProfitProtectionPercent(percent);
-    const clearVault = () => { setVaultBalance(0); localStorage.removeItem('pump_vault_balance'); };
+    const clearVault = () => {
+        if (isDemo) {
+            setPaperVaultBalance(0);
+            localStorage.removeItem('pump_paper_vault_balance');
+        } else {
+            setLiveVaultBalance(0);
+            localStorage.removeItem('pump_vault_balance');
+        }
+    };
 
     return {
         activeTrades, tradeHistory, buyToken, sellToken, syncTrades, recoverTrades, clearTrades, updateTrade,

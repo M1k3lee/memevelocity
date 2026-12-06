@@ -15,7 +15,7 @@ export type InternalMode =
 export type VisibleStrategyMode = 'god' | 'micro' | 'degen' | 'sniper' | 'velocity' | 'custom';
 
 // Bump this when preset defaults change and saved UI configs should refresh.
-export const STRATEGY_PRESET_VERSION = 9;
+export const STRATEGY_PRESET_VERSION = 10;
 
 export interface StrategyAdvancedConfig {
     minLiquidity: number;
@@ -59,39 +59,15 @@ export interface StrategyProfileDefinition {
 export const STRATEGY_PROFILE_DEFINITIONS: StrategyProfileDefinition[] = [
     {
         id: 'god',
-        label: 'Selective',
-        subtitle: 'The backtested optimum',
-        description: 'Waits for the strongest accumulation signature (4+ wallets, 5+ SOL real inflow, clean tape, no chase). Trades rarely — roughly the best launch per hour — but this config was the only profitable one on captured live data.'
-    },
-    {
-        id: 'micro',
-        label: 'Balanced',
-        subtitle: 'Slightly wider chase window',
-        description: 'Same core signature as Selective but tolerates entries up to 40% above first price. Adds a trade or two per hour at slightly worse expected value.'
-    },
-    {
-        id: 'degen',
-        label: 'Aggressive',
-        subtitle: 'Looser confirmation, longer window',
-        description: 'Accepts 3-wallet confirmation and a 90s entry window. More activity, and the extra trades were roughly break-even in backtests — the creator-sell instant exit is what keeps the losses shallow.'
-    },
-    {
-        id: 'sniper',
-        label: 'Experimental',
-        subtitle: 'Earliest entries, smallest size',
-        description: 'Loosest thresholds and the earliest window (3s). Negative expectancy on most captured tape — keep it in paper mode for research.'
-    },
-    {
-        id: 'velocity',
-        label: 'Velocity',
-        subtitle: 'Aggressive alias',
-        description: 'Legacy alias that now routes through the Aggressive flow thresholds with fast exits.'
+        label: 'Turbo Runner (Recommended)',
+        subtitle: 'Fast anti-rug momentum + 50% profit vault',
+        description: 'Enters only on confirmed multi-wallet momentum (3+ SOL inflow, 4+ wallets, zero creator sells), cuts dead trades in seconds, scales out 50% at +20% and trails moonbags. Automatically banks 50% of every profit.'
     },
     {
         id: 'custom',
         label: 'Custom',
-        subtitle: 'Manual control',
-        description: 'Balanced flow thresholds with your own size, TP and SL on top.'
+        subtitle: 'Manual trade size & targets',
+        description: 'Uses the same anti-rug flow protection and 50% profit vault, with your own custom trade size, take-profit, and stop-loss.'
     }
 ];
 
@@ -127,10 +103,10 @@ export function getStrategyPresetConfig(profile: VisibleStrategyMode): StrategyP
         case 'god':
             return {
                 mode: 'god',
-                amount: 0.05,
-                takeProfit: 18,
-                stopLoss: 7,
-                maxConcurrentTrades: 1,
+                amount: 0.03,
+                takeProfit: 20,
+                stopLoss: 8,
+                maxConcurrentTrades: 2,
                 dynamicSizing: true,
                 advanced: {
                     // Pump.fun tokens launch at exactly 30 virtual SOL.

@@ -163,7 +163,7 @@ export default function BotControls({ onConfigChange, walletConnected, realBalan
             <div className="flex items-center justify-between mb-6 bg-[#1a1a1a] p-3 rounded border border-[#333]">
                 <div className="flex flex-col">
                     <span className="font-bold text-white flex items-center gap-2">Paper Trading</span>
-                    <span className="text-xs text-gray-400">Fake balance trade (Zero Risk)</span>
+                    <span className="text-xs text-gray-400">Same live feed &amp; strategy (Zero Risk)</span>
                 </div>
                 <button
                     onClick={() => {
@@ -184,19 +184,6 @@ export default function BotControls({ onConfigChange, walletConnected, realBalan
                     className={`text-xs px-3 py-1 rounded transition-colors ${isDemo ? 'bg-blue-600 text-white' : 'bg-[#333] text-gray-400'}`}
                 >
                     {isDemo ? "Active" : "Disabled"}
-                </button>
-            </div>
-
-            <div className="flex items-center justify-between mb-6 bg-[#1a1a1a] p-3 rounded border border-[#333]">
-                <div className="flex flex-col">
-                    <span className="font-bold text-white flex items-center gap-2">Market Data</span>
-                    <span className="text-xs text-gray-400">Use live tokens vs simulator</span>
-                </div>
-                <button
-                    onClick={() => setIsSimulating(!isSimulating)}
-                    className={`text-xs px-3 py-1 rounded transition-colors ${!isSimulating ? 'bg-green-600 text-white' : 'bg-purple-600 text-white'}`}
-                >
-                    {!isSimulating ? "Live Market" : "Simulated"}
                 </button>
             </div>
 
