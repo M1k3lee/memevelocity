@@ -131,7 +131,10 @@ function handleAccountChange(
 
     tradeSequence++;
     const traderKey = `trader_${watch.mint.slice(0, 6)}_${tradeSequence}`;
-    const effectiveTraderKey = isLargeDrop ? (baseToken?.creatorPublicKey || traderKey) : traderKey;
+    // Never attribute anonymous bonding-curve account deltas to the creator wallet:
+    // onAccountChange does not carry the tx signer, so attributing a >1.5 SOL sniper
+    // profit-take to the creator causes false "CREATOR SOLD" panic exits (e.g. SEPE).
+    const effectiveTraderKey = traderKey;
 
     const update: BondingCurveUpdate = {
         ...parsed,
