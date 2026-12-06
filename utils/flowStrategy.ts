@@ -39,6 +39,8 @@ export interface FlowEntryInput {
     maxPriceChangePercent: number;
     largestTraderVolumeShare: number;
     creatorSellCount: number;
+    /** SOL bought by the creator (including initial dev buy) so we don't mistake dev self-buys for organic demand. */
+    creatorBuyVolumeSol?: number;
 }
 
 export interface FlowEntryOptions {
@@ -86,10 +88,10 @@ export function getFlowEntryOptions(mode: FlowMode): FlowEntryOptions {
                 maxAgeSeconds: 105,
                 minUniqueTraders: 4,
                 minBuyCount: 4,
-                maxSellToBuyRatio: 0.4,
+                maxSellToBuyRatio: 0.42,
                 minLiquidityGrowthSol: 3.0,
                 minBuyPressure: 0.58,
-                maxLargestTraderShare: 0.78,
+                maxLargestTraderShare: 0.72,
                 maxEntryPriceChangePercent: 45,
                 maxEntryImpactPercent: 2.2
             };
@@ -175,7 +177,7 @@ export function evaluateFlowEntry(input: FlowEntryInput, options: FlowEntryOptio
     // first seconds. Genuine runners are mostly accumulation early — but one
     // or two early sells are normal, so demand a real sample (6+ trades)
     // before treating the ratio as signal.
-    if (tradeCount >= 5 && sellCount > buyCount * options.maxSellToBuyRatio) {
+    if (tradeCount >= 7 && sellCount > buyCount * options.maxSellToBuyRatio) {
         return {
             status: 'reject',
             reason: `Sell-heavy tape (${sellCount} sells vs ${buyCount} buys) — flip pattern, not accumulation`
@@ -185,7 +187,7 @@ export function evaluateFlowEntry(input: FlowEntryInput, options: FlowEntryOptio
     // One-wallet dominance is structural in the first handful of trades (the
     // first buyer is always most of the volume), so this only means something
     // once the tape has developed.
-    if (tradeCount >= 5 && largestTraderVolumeShare > options.maxLargestTraderShare) {
+    if (tradeCount >= 6 && largestTraderVolumeShare > options.maxLargestTraderShare) {
         return {
             status: 'reject',
             reason: `One wallet dominates the tape (${(largestTraderVolumeShare * 100).toFixed(0)}%)`
@@ -227,7 +229,11 @@ export function evaluateFlowEntry(input: FlowEntryInput, options: FlowEntryOptio
 
     // --- Soft gates (wait for the tape to develop, reject once stale) ---
 
-    const liquidityGrowth = liquiditySol - 30;
+    const totalLiquidityGrowth = liquiditySol - 30;
+    const creatorBuy = Math.max(0, input.creatorBuyVolumeSol ?? 0);
+    // Measure organic (non-creator) SOL inflow so a large initial dev buy doesn't
+    // masquerade as real market demand before the dev dumps on us.
+    const organicLiquidityGrowth = Math.max(0, totalLiquidityGrowth - creatorBuy);
     const notReadyReason = (() => {
         if (age < options.minAgeSeconds) {
             return `Too young (${age.toFixed(1)}s) — the first seconds are sniper noise`;
@@ -238,8 +244,8 @@ export function evaluateFlowEntry(input: FlowEntryInput, options: FlowEntryOptio
         if (buyCount < options.minBuyCount) {
             return `Only ${buyCount} buys (need ${options.minBuyCount})`;
         }
-        if (liquidityGrowth < options.minLiquidityGrowthSol) {
-            return `Only ${liquidityGrowth.toFixed(2)} SOL of real inflow (need ${options.minLiquidityGrowthSol})`;
+        if (organicLiquidityGrowth < options.minLiquidityGrowthSol) {
+            return `Only ${organicLiquidityGrowth.toFixed(2)} SOL organic inflow (need ${options.minLiquidityGrowthSol})`;
         }
         if (buyPressure < options.minBuyPressure) {
             return `Buy pressure ${(buyPressure * 100).toFixed(0)}% below ${(options.minBuyPressure * 100).toFixed(0)}%`;

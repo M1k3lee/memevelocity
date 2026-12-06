@@ -52,7 +52,8 @@ export function evaluateLiveEntryGuard(
             priceChangePercent: snapshot?.priceChangePercent ?? analysis.metrics.priceChangePercent ?? 0,
             maxPriceChangePercent: snapshot?.maxPriceChangePercent ?? analysis.metrics.maxPriceChangePercent ?? 0,
             largestTraderVolumeShare: snapshot?.largestTraderVolumeShare ?? analysis.metrics.largestTraderVolumeShare ?? 0,
-            creatorSellCount: snapshot?.creatorSellCount ?? analysis.metrics.creatorSellCount ?? 0
+            creatorSellCount: snapshot?.creatorSellCount ?? analysis.metrics.creatorSellCount ?? 0,
+            creatorBuyVolumeSol: snapshot?.creatorBuyVolumeSol ?? 0
         },
         getFlowEntryOptions(mode)
     );

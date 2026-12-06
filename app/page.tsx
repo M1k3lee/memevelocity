@@ -1180,6 +1180,7 @@ export default function Home() {
   const [lastTradeTime, setLastTradeTime] = useState<number>(0);
   const minTimeBetweenTrades = 500;
   const pendingRetries = useRef<Set<string>>(new Set());
+  const lastWaitLogByMint = useRef<Map<string, string>>(new Map());
   const lastCapacityLogAt = useRef(0);
   const lastRiskPauseLogAt = useRef(0);
   const normalAnalysisCooldownMs = 4000;
@@ -1216,7 +1217,10 @@ export default function Home() {
       }
 
       pendingRetries.current.add(token.mint);
-      addLog(message);
+      if (lastWaitLogByMint.current.get(token.mint) !== message) {
+        lastWaitLogByMint.current.set(token.mint, message);
+        addLog(message);
+      }
       window.setTimeout(() => {
         pendingRetries.current.delete(token.mint); // clear BEFORE firing so the retry can re-queue if needed
         onTokenDetected(getLatestToken(token.mint) || token, true);
@@ -1229,7 +1233,6 @@ export default function Home() {
       // pendingRetries was already cleared by the setTimeout wrapper above,
       // but clear again defensively in case of direct recursive calls.
       pendingRetries.current.delete(token.mint);
-      addLog(`🔄 Re-analyzing ${token.symbol} (Wait period over)...`);
     }
 
     const dynamicMinTimeBetweenTrades = minTimeBetweenTrades;
